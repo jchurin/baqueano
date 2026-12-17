@@ -19,7 +19,8 @@ defaults write com.jchurin.baqueano language "$LANG_CODE"
 defaults write com.jchurin.baqueano AppleLanguages -array "$LANG_CODE"
 echo "▸ Idioma: $ELEGIDO"
 # Medición de rendimiento (solo para desarrollo): se activa creando la carpeta .perf en el proyecto.
-if [ -d .perf ]; then defaults write com.jchurin.baqueano perfDir "$PWD/.perf"; else defaults delete com.jchurin.baqueano perfDir 2>/dev/null; fi
+if [ -d .perf ]; then defaults write com.jchurin.baqueano perfLog -bool true; else defaults delete com.jchurin.baqueano perfLog 2>/dev/null; fi
+defaults delete com.jchurin.baqueano perfDir 2>/dev/null
 
 # 2. Compilar
 ./build.sh release || { echo; read -n 1 -s -r -p "Pulsá una tecla para cerrar"; exit 1; }

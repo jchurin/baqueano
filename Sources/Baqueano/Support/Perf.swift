@@ -1,14 +1,19 @@
 import Foundation
 import QuartzCore
 
-/// Medición de rendimiento para desarrollo. Solo se activa si existe la carpeta `.perf`
-/// dentro del proyecto (el instalador guarda su ruta en la preferencia `perfDir`); escribe en `.perf/perf.log`:
+/// Medición de rendimiento para desarrollo. Se activa si el proyecto tiene una carpeta `.perf`
+/// (el instalador pone la preferencia `perfLog`); escribe en `~/Library/Logs/Baqueano/perf.log`
+/// (fuera de Documentos, para no depender de ese permiso de privacidad):
 ///   - cuánto tarda la selección en cambiar después del clic,
 ///   - cuánto tarda en aparecer el contenido después de navegar,
 ///   - cada vez que el hilo principal (la interfaz) queda trabado más de 40 ms.
 enum Perf {
-    static let dir = URL(fileURLWithPath: UserDefaults.standard.string(forKey: "perfDir") ?? "/nonexistent")
-    static let enabled = FileManager.default.fileExists(atPath: dir.path)
+    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Baqueano")
+    static let enabled: Bool = {
+        guard UserDefaults.standard.bool(forKey: "perfLog") else { return false }
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return true
+    }()
 
     private static let queue = DispatchQueue(label: "baqueano.perf")
     private static let lock = NSLock()
