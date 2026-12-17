@@ -1,5 +1,7 @@
 # Baqueano
 
+![Baqueano en vista de columnas](docs/screenshot.png)
+
 Un explorador de archivos nativo para macOS (Swift + SwiftUI) con la lógica del Explorador de Windows y lo mejor del Finder. *Baqueano*: el que conoce el terreno y te guía.
 
 ## Instalar
