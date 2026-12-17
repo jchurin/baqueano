@@ -14,6 +14,8 @@ final class BrowserTab: Identifiable {
     private var forwardStack: [URL?] = []
 
     private(set) var items: [FileItem] = []
+    /// Datos de la carpeta actual (para la vista previa), leídos en segundo plano.
+    private(set) var locationItem: FileItem?
     /// Lo que se ve: filtrado, ordenado y con las carpetas primero.
     private(set) var displayed: [FileItem] = []
 
@@ -49,6 +51,7 @@ final class BrowserTab: Identifiable {
     private var reloadTask: Task<Void, Never>?
     private var watcher: DirectoryWatcher?
     private var loadInFlight = false
+    private var locationIsLocal = true
     private var loadGeneration = 0
     private var reloadPending = false
     private var pendingSizes: [URL: Int64] = [:]
@@ -141,6 +144,7 @@ final class BrowserTab: Identifiable {
     private func setLocation(_ url: URL?, select: URL?) {
         Perf.mark("navegar")
         location = url
+        locationItem = nil
         selection = select.map { [$0] } ?? []
         anchor = select
         renaming = nil
@@ -178,12 +182,14 @@ final class BrowserTab: Identifiable {
         let generation = loadGeneration
         loadTask = Task { [weak self] in
             defer { self?.finishLoad(generation) }
-            let result = await Task.detached(priority: .userInitiated) { () -> Result<[FileItem], Error> in
-                Result { try FileOps.list(dir, showHidden: hidden) }
+            let (result, folderInfo, isLocal) = await Task.detached(priority: .userInitiated) { () -> (Result<[FileItem], Error>, FileItem?, Bool) in
+                (Result { try FileOps.list(dir, showHidden: hidden) }, FileItem.make(dir), FileOps.isLocalVolume(dir))
             }.value
             let listMs = Int((Perf.now() - t0) * 1000)
             guard let self, !Task.isCancelled, self.location?.path == dir.path else { return }
             self.isLoading = false
+            self.locationItem = folderInfo
+            self.locationIsLocal = isLocal
             switch result {
             case .success(let list):
                 self.errorMessage = nil
@@ -264,7 +270,7 @@ final class BrowserTab: Identifiable {
     }
 
     private func computeFolderSizes(_ dir: URL) {
-        guard Prefs.calcFolderSizes, FileOps.isLocalVolume(dir) else { return }
+        guard Prefs.calcFolderSizes, locationIsLocal else { return }
         let folders = items.filter { $0.isFolderLike && $0.size == nil }.map(\.url)
         guard !folders.isEmpty else { return }
         let token = CancelToken()

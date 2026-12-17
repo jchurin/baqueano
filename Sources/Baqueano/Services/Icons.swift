@@ -33,7 +33,9 @@ enum IconCache {
     /// Ícono inmediato según el tipo, sin tocar el disco (para listas largas).
     static func quick(_ item: FileItem) -> NSImage {
         if item.isFolderLike {
-            return specialFolders.contains(item.url.path) ? icon(for: item.url) : folder
+            // Carpetas especiales: el ícono exacto solo si ya está en caché (si no, llega en segundo plano).
+            if specialFolders.contains(item.url.path), let img = cache.object(forKey: item.url.path as NSString) { return img }
+            return folder
         }
         let ext = item.url.pathExtension.lowercased()
         if let img = byType[ext] { return img }
@@ -44,7 +46,7 @@ enum IconCache {
     }
 
     /// Las apps y paquetes tienen ícono propio: se carga en segundo plano y reemplaza al genérico.
-    static func needsExact(_ item: FileItem) -> Bool { item.isPackage }
+    static func needsExact(_ item: FileItem) -> Bool { item.isPackage || specialFolders.contains(item.url.path) }
 
     static func exactAsync(_ url: URL) async -> NSImage {
         if let img = cache.object(forKey: url.path as NSString) { return img }
@@ -97,6 +99,8 @@ final class ClosureMenuItem: NSMenuItem {
 struct FileIconView: View {
     let item: FileItem
     let size: CGFloat
+    /// Pedir siempre el ícono exacto (en segundo plano), p. ej. para la vista previa.
+    var exactAlways = false
     @State private var exact: NSImage?
 
     var body: some View {
@@ -106,7 +110,7 @@ struct FileIconView: View {
             .frame(width: size, height: size)
             .task(id: item.url) {
                 exact = nil
-                if IconCache.needsExact(item) { exact = await IconCache.exactAsync(item.url) }
+                if exactAlways || IconCache.needsExact(item) { exact = await IconCache.exactAsync(item.url) }
             }
     }
 }

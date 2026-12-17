@@ -35,8 +35,7 @@ struct PreviewPane: View {
             VStack(alignment: .leading, spacing: 12) {
                 if sel.count == 1, let item = sel.first {
                     if item.isFolderLike {
-                        Image(nsImage: IconCache.icon(for: item.url))
-                            .resizable().frame(width: 96, height: 96)
+                        FileIconView(item: item, size: 96, exactAlways: true)
                             .frame(maxWidth: .infinity)
                     } else {
                         QuickLookView(url: item.url)
@@ -47,9 +46,8 @@ struct PreviewPane: View {
                     InfoGrid(item: item)
                 } else if sel.count > 1 {
                     MultiSelectionSummary(items: sel)
-                } else if let loc = tab.location, let folder = FileItem.make(loc) {
-                    Image(nsImage: IconCache.icon(for: loc))
-                        .resizable().frame(width: 72, height: 72)
+                } else if tab.location != nil, let folder = tab.locationItem {
+                    FileIconView(item: folder, size: 72, exactAlways: true)
                         .frame(maxWidth: .infinity)
                     Text(tab.title).font(.headline)
                     Text(L("%@ en esta carpeta", Fmt.items(tab.items.count))).foregroundStyle(.secondary)
@@ -103,9 +101,10 @@ struct InfoGrid: View {
             childCount = nil
             guard item.isFolderLike else { return }
             let url = item.url
-            childCount = await Task.detached { (try? FileManager.default.contentsOfDirectory(atPath: url.path))?.filter { !$0.hasPrefix(".") }.count }.value
+            let (count, isLocal) = await Task.detached { ((try? FileManager.default.contentsOfDirectory(atPath: url.path))?.filter { !$0.hasPrefix(".") }.count, FileOps.isLocalVolume(url)) }.value
+            childCount = count
             // Si la lista ya está calculando el tamaño de esta carpeta, no se hace dos veces.
-            if computeIfMissing, item.size == nil, !Prefs.calcFolderSizes, FileOps.isLocalVolume(url) {
+            if computeIfMissing, item.size == nil, !Prefs.calcFolderSizes, isLocal {
                 let token = CancelToken()
                 folderSize = await withTaskCancellationHandler {
                     await Task.detached(priority: .utility) { FolderSizeService.shared.compute(url, cancel: token) }.value
@@ -133,8 +132,7 @@ struct MultiSelectionSummary: View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack {
                 ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { i, item in
-                    Image(nsImage: IconCache.icon(for: item.url))
-                        .resizable().frame(width: 72, height: 72)
+                    FileIconView(item: item, size: 72)
                         .offset(x: CGFloat(i * 14 - 14), y: CGFloat(i * -6))
                 }
             }
