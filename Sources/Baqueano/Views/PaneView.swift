@@ -30,10 +30,30 @@ struct PaneView: View {
         }
     }
 
+    /// La vista de archivos queda siempre montada (rehacer la tabla en cada navegación era lo
+    /// que más tardaba); el error y el "cargando" van encima.
     @ViewBuilder private var content: some View {
         if tab.location == nil {
             ThisMacView(tab: tab)
-        } else if let error = tab.errorMessage {
+        } else {
+            ZStack {
+                switch tab.viewMode {
+                case .details: DetailsView(tab: tab, model: model)
+                case .icons: IconsView(tab: tab, model: model)
+                case .columns: ColumnsView(tab: tab, model: model)
+                }
+                if let error = tab.errorMessage {
+                    errorView(error)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color(nsColor: .windowBackgroundColor))
+                } else if tab.isLoading {
+                    ProgressView().controlSize(.small)
+                }
+            }
+        }
+    }
+
+    private func errorView(_ error: String) -> some View {
             ContentUnavailableView {
                 Label(L("No se puede abrir esta carpeta"), systemImage: "lock.trianglebadge.exclamationmark")
             } description: {
@@ -46,15 +66,6 @@ struct PaneView: View {
                     }
                 }
             }
-        } else if tab.isLoading {
-            ProgressView().controlSize(.small)
-        } else {
-            switch tab.viewMode {
-            case .details: DetailsView(tab: tab, model: model)
-            case .icons: IconsView(tab: tab, model: model)
-            case .columns: ColumnsView(tab: tab, model: model)
-            }
-        }
     }
 }
 

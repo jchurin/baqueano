@@ -150,8 +150,9 @@ final class BrowserTab: Identifiable {
         renaming = nil
         if !filterText.isEmpty { filterText = "" }
         searchResults = nil
-        items = []
-        displayed = []
+        errorMessage = nil
+        // Como el Finder: se sigue viendo la carpeta anterior hasta que llega la nueva
+        // (vaciar la lista y volver a llenarla rehacía toda la tabla). Si tarda, se vacía.
         load(pendingSelection: select)
     }
 
@@ -174,17 +175,28 @@ final class BrowserTab: Identifiable {
             errorMessage = nil
             return
         }
-        isLoading = items.isEmpty
         let hidden = Prefs.showHidden
         let t0 = Perf.now()
         loadInFlight = true
         loadGeneration += 1
         let generation = loadGeneration
+        // La lectura arranca ya, sin esperar turno en el hilo principal.
+        let read = Task.detached(priority: .userInitiated) { () -> (Result<[FileItem], Error>, FileItem?, Bool) in
+            (Result { try FileOps.list(dir, showHidden: hidden) }, FileItem.make(dir), FileOps.isLocalVolume(dir))
+        }
+        if !isRefresh {
+            // Si la carpeta nueva tarda (disco lento, permiso de privacidad pendiente), se muestra vacía con "cargando".
+            Task { [weak self] in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard let self, self.loadGeneration == generation, self.loadInFlight else { return }
+                self.items = []
+                self.displayed = []
+                self.isLoading = true
+            }
+        }
         loadTask = Task { [weak self] in
             defer { self?.finishLoad(generation) }
-            let (result, folderInfo, isLocal) = await Task.detached(priority: .userInitiated) { () -> (Result<[FileItem], Error>, FileItem?, Bool) in
-                (Result { try FileOps.list(dir, showHidden: hidden) }, FileItem.make(dir), FileOps.isLocalVolume(dir))
-            }.value
+            let (result, folderInfo, isLocal) = await read.value
             let listMs = Int((Perf.now() - t0) * 1000)
             guard let self, !Task.isCancelled, self.location?.path == dir.path else { return }
             self.isLoading = false
