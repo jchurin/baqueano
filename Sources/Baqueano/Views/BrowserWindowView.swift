@@ -2,7 +2,21 @@ import SwiftUI
 import AppKit
 
 struct BrowserWindowView: View {
-    @State private var model = WindowModel()
+    /// Se crea una sola vez, al aparecer la ventana: SwiftUI evalúa el valor inicial de un
+    /// @State en cada redibujo, y cada WindowModel nuevo leería el disco.
+    @State private var model: WindowModel?
+
+    var body: some View {
+        if let model {
+            BrowserWindowContent(model: model)
+        } else {
+            Color.clear.onAppear { model = WindowModel() }
+        }
+    }
+}
+
+struct BrowserWindowContent: View {
+    @Bindable var model: WindowModel
 
     var body: some View {
         NavigationSplitView {

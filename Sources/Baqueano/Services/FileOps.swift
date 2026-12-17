@@ -147,11 +147,12 @@ final class FolderSizeService: @unchecked Sendable {
         return total
     }
 
-    /// Invalida la carpeta y todas sus antecesoras (su tamaño cambió).
+    /// Invalida la carpeta y sus antecesoras (su tamaño cambió). Las subcarpetas no:
+    /// que cambie el contenido directo de una carpeta no cambia el de sus hijas.
     func invalidate(_ url: URL) {
         let path = url.path
         lock.lock()
-        cache = cache.filter { key, _ in !(path == key || path.hasPrefix(key + "/") || key.hasPrefix(path + "/")) }
+        cache = cache.filter { key, _ in !(path == key || path.hasPrefix(key + "/")) }
         lock.unlock()
     }
 }
@@ -163,7 +164,7 @@ final class DirectoryWatcher {
     init?(url: URL, onChange: @escaping () -> Void) {
         let fd = open(url.path, O_EVTONLY)
         guard fd >= 0 else { return nil }
-        let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete, .extend, .attrib, .link], queue: .main)
+        let s = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .rename, .delete, .link], queue: .main)
         s.setEventHandler(handler: onChange)
         s.setCancelHandler { close(fd) }
         s.resume()

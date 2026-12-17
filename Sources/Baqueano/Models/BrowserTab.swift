@@ -48,6 +48,9 @@ final class BrowserTab: Identifiable {
     private var searchToken: CancelToken?
     private var reloadTask: Task<Void, Never>?
     private var watcher: DirectoryWatcher?
+    private var loadInFlight = false
+    private var loadGeneration = 0
+    private var reloadPending = false
     private var pendingSizes: [URL: Int64] = [:]
     private var sizeFlushScheduled = false
 
@@ -152,9 +155,14 @@ final class BrowserTab: Identifiable {
 
     func load(keepSelection: Bool = false, pendingSelection: URL? = nil, file: String = #fileID, line: Int = #line) {
         if Perf.enabled { Perf.log("load \(location?.lastPathComponent ?? "EstaMac") desde \(file):\(line) [pestaña \(id.uuidString.prefix(4))]") }
+        // Una recarga mientras ya hay una lectura en curso no la cancela: se encola una sola.
+        if keepSelection && loadInFlight { reloadPending = true; return }
+        let isRefresh = keepSelection && watcher != nil
         loadTask?.cancel()
-        sizeToken?.cancel()
-        watcher = nil
+        if !isRefresh {
+            sizeToken?.cancel()
+            watcher = nil
+        }
         guard let dir = location else {
             items = []
             refreshDisplay()
@@ -165,7 +173,11 @@ final class BrowserTab: Identifiable {
         isLoading = items.isEmpty
         let hidden = Prefs.showHidden
         let t0 = Perf.now()
+        loadInFlight = true
+        loadGeneration += 1
+        let generation = loadGeneration
         loadTask = Task { [weak self] in
+            defer { self?.finishLoad(generation) }
             let result = await Task.detached(priority: .userInitiated) { () -> Result<[FileItem], Error> in
                 Result { try FileOps.list(dir, showHidden: hidden) }
             }.value
@@ -175,11 +187,20 @@ final class BrowserTab: Identifiable {
             switch result {
             case .success(let list):
                 self.errorMessage = nil
-                self.items = list.map { item in
+                let merged = list.map { item -> FileItem in
                     var i = item
-                    if i.isFolderLike, let s = FolderSizeService.shared.cached(i.url) { i.size = s }
+                    if i.isFolderLike {
+                        i.size = FolderSizeService.shared.cached(i.url)
+                            ?? self.items.first(where: { $0.url == i.url })?.size
+                    }
                     return i
                 }
+                // Si es una recarga y no cambió nada, no se toca la lista (ni se redibuja).
+                if isRefresh && Self.sameContents(merged, self.items) {
+                    if Perf.enabled { Perf.log("recarga sin cambios en \(dir.lastPathComponent): \(listMs)ms") }
+                    return
+                }
+                self.items = merged
             case .failure(let error):
                 self.items = []
                 self.errorMessage = Self.describe(error, dir: dir)
@@ -197,9 +218,27 @@ final class BrowserTab: Identifiable {
                 Perf.log("carga de \(dir.lastPathComponent): \(n) elementos, lectura de disco \(listMs)ms, \(Perf.since("navegar") ?? -1)ms desde navegar")
                 DispatchQueue.main.async { Perf.log("  pintada: \(Perf.since("navegar") ?? -1)ms desde navegar") }
             }
-            self.startWatching(dir)
+            if self.watcher == nil { self.startWatching(dir) }
             self.computeFolderSizes(dir)
         }
+    }
+
+    private func finishLoad(_ generation: Int) {
+        guard generation == loadGeneration else { return }   // ya empezó otra carga
+        loadInFlight = false
+        if reloadPending {
+            reloadPending = false
+            load(keepSelection: true)
+        }
+    }
+
+    /// Mismos archivos con los mismos datos (los tamaños de carpeta no cuentan: se calculan aparte).
+    private static func sameContents(_ a: [FileItem], _ b: [FileItem]) -> Bool {
+        guard a.count == b.count else { return false }
+        func key(_ i: FileItem) -> String {
+            "\(i.name)|\(i.modified?.timeIntervalSince1970 ?? 0)|\(i.isFolderLike ? -1 : (i.size ?? -1))|\(i.isHidden)|\(i.tags.joined(separator: ","))"
+        }
+        return Set(a.map(key)) == Set(b.map(key))
     }
 
     private static func describe(_ error: Error, dir: URL) -> String {
@@ -214,10 +253,10 @@ final class BrowserTab: Identifiable {
         watcher = DirectoryWatcher(url: dir) { [weak self] in
             guard let self else { return }
             Perf.log("cambio detectado en \(dir.lastPathComponent)")
-            FolderSizeService.shared.invalidate(dir)
             self.reloadTask?.cancel()
             self.reloadTask = Task { [weak self] in
-                try? await Task.sleep(nanoseconds: 300_000_000)
+                try? await Task.sleep(nanoseconds: 400_000_000)
+                FolderSizeService.shared.invalidate(dir)
                 guard let self, !Task.isCancelled else { return }
                 self.load(keepSelection: true)
             }

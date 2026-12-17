@@ -53,7 +53,7 @@ struct PreviewPane: View {
                         .frame(maxWidth: .infinity)
                     Text(tab.title).font(.headline)
                     Text(L("%@ en esta carpeta", Fmt.items(tab.items.count))).foregroundStyle(.secondary)
-                    InfoGrid(item: folder)
+                    InfoGrid(item: folder, knownSize: tab.items.allSatisfy { $0.size != nil } ? tab.items.compactMap(\.size).reduce(0, +) : nil, computeIfMissing: false)
                     Text(L("Seleccioná un archivo para verlo acá. Espacio abre la vista previa grande."))
                         .font(.caption).foregroundStyle(.tertiary)
                 } else {
@@ -70,6 +70,10 @@ struct PreviewPane: View {
 
 struct InfoGrid: View {
     let item: FileItem
+    /// Tamaño ya conocido (p. ej. la suma de lo que se lista); evita recorrer la carpeta otra vez.
+    var knownSize: Int64? = nil
+    /// Si es false no se recorre la carpeta para calcular su tamaño (la carpeta actual puede ser enorme).
+    var computeIfMissing = true
     @State private var folderSize: Int64?
     @State private var childCount: Int?
 
@@ -77,7 +81,7 @@ struct InfoGrid: View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
             row(L("Tipo"), item.kind)
             if item.isFolderLike {
-                row(L("Tamaño"), folderSize.map { Fmt.size($0) } ?? (item.size.map { Fmt.size($0) } ?? L("Calculando…")))
+                row(L("Tamaño"), (knownSize ?? folderSize ?? item.size).map { Fmt.size($0) } ?? (computeIfMissing || Prefs.calcFolderSizes ? L("Calculando…") : "—"))
                 if let childCount { row(L("Contiene"), Fmt.items(childCount)) }
             } else {
                 row(L("Tamaño"), Fmt.size(item.size))
@@ -100,7 +104,8 @@ struct InfoGrid: View {
             guard item.isFolderLike else { return }
             let url = item.url
             childCount = await Task.detached { (try? FileManager.default.contentsOfDirectory(atPath: url.path))?.filter { !$0.hasPrefix(".") }.count }.value
-            if item.size == nil, FileOps.isLocalVolume(url) {
+            // Si la lista ya está calculando el tamaño de esta carpeta, no se hace dos veces.
+            if computeIfMissing, item.size == nil, !Prefs.calcFolderSizes, FileOps.isLocalVolume(url) {
                 let token = CancelToken()
                 folderSize = await withTaskCancellationHandler {
                     await Task.detached(priority: .utility) { FolderSizeService.shared.compute(url, cancel: token) }.value
