@@ -278,7 +278,7 @@ final class BrowserTab: Identifiable {
         Task { [weak self] in
             for f in folders {
                 if token.isCancelled { return }
-                let s = await Task.detached(priority: .utility) { FolderSizeService.shared.compute(f, cancel: token) }.value
+                let s = await FolderSizeService.shared.computeAsync(f, cancel: token)
                 guard let self, !token.isCancelled, self.location?.path == dir.path, let s else { continue }
                 self.pendingSizes[f] = s
                 self.scheduleSizeFlush()

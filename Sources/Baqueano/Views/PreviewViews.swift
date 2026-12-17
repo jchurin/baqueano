@@ -107,7 +107,7 @@ struct InfoGrid: View {
             if computeIfMissing, item.size == nil, !Prefs.calcFolderSizes, isLocal {
                 let token = CancelToken()
                 folderSize = await withTaskCancellationHandler {
-                    await Task.detached(priority: .utility) { FolderSizeService.shared.compute(url, cancel: token) }.value
+                    await FolderSizeService.shared.computeAsync(url, cancel: token)
                 } onCancel: {
                     token.cancel()
                 }

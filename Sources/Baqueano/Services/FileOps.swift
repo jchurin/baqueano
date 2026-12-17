@@ -128,6 +128,17 @@ final class FolderSizeService: @unchecked Sendable {
     private let lock = NSLock()
     private var cache: [String: Int64] = [:]
 
+    /// Cola propia de prioridad "background": macOS le limita el disco y la CPU, así el
+    /// cálculo de tamaños nunca compite con abrir carpetas (ni ocupa los hilos de Swift).
+    private let queue = DispatchQueue(label: "baqueano.folder-sizes", qos: .background)
+
+    func computeAsync(_ url: URL, cancel: CancelToken) async -> Int64? {
+        if let c = cached(url) { return c }
+        return await withCheckedContinuation { cont in
+            queue.async { cont.resume(returning: self.compute(url, cancel: cancel)) }
+        }
+    }
+
     func cached(_ url: URL) -> Int64? {
         lock.lock(); defer { lock.unlock() }
         return cache[url.path]
