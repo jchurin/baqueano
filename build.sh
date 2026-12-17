@@ -29,6 +29,17 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 # Carpetas de idioma: con ellas macOS traduce también los menús propios del sistema.
 mkdir -p "$APP/Contents/Resources/es.lproj" "$APP/Contents/Resources/en.lproj"
 touch "$APP/Contents/Resources/es.lproj/Localizable.strings" "$APP/Contents/Resources/en.lproj/Localizable.strings"
-# Firma local (ad hoc) para que macOS la deje abrir y recuerde los permisos.
-codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+# Firma. Con un certificado propio estable ("Baqueano Dev" en el llavero), macOS recuerda los
+# permisos de privacidad entre compilaciones. Sin él, la firma es "ad hoc" y cambia cada vez:
+# macOS la ve como otra app y vuelve a pedir acceso a Documentos, Escritorio, etc.
+IDENTITY="Baqueano Dev"
+if security find-identity -p codesigning 2>/dev/null | grep -q "\"$IDENTITY\"" \
+   && codesign --force --deep --sign "$IDENTITY" "$APP" >/dev/null 2>&1; then
+  echo "▸ Firmada con el certificado «$IDENTITY»" | tee build/firma.txt
+else
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+  echo "▸ Firmada ad hoc (macOS va a volver a pedir permisos; ver README → Certificado)" | tee build/firma.txt
+  codesign --force --deep --sign "$IDENTITY" "$APP" 2>&1 | tail -2 >> build/firma.txt || true
+  codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || true
+fi
 echo "✓ Listo: $APP"

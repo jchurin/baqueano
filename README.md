@@ -10,7 +10,8 @@ Un explorador de archivos nativo para macOS (Swift + SwiftUI) con la lógica del
 2. Doble clic en **`Instalar Baqueano.command`**: te pregunta el idioma (Español o English), compila, copia la app a `~/Applications` y la abre.
    - El idioma se puede cambiar después en Baqueano → Ajustes → Idioma (se aplica al reabrir; hay un botón "Reabrir ahora").
    - Para desarrollar: `./build.sh debug` o abrir `Package.swift` con Xcode.
-3. Para ver carpetas protegidas (Biblioteca, otras cuentas), dale **Acceso total al disco** en Ajustes del Sistema → Privacidad y seguridad.
+3. **Certificado (una sola vez, recomendado):** en Acceso a Llaveros → Asistente para certificados → Crear un certificado, con nombre `Baqueano Dev`, tipo de identidad "Raíz autofirmada" y tipo "Firma de código". `build.sh` lo usa si existe; así macOS recuerda los permisos de privacidad entre compilaciones (con la firma "ad hoc" vuelve a preguntar cada vez).
+4. Para ver carpetas protegidas (Biblioteca, otras cuentas), dale **Acceso total al disco** en Ajustes del Sistema → Privacidad y seguridad.
 
 Requiere macOS 14 (Sonoma) o posterior.
 
