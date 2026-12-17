@@ -82,10 +82,7 @@ struct NameCell: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(nsImage: IconCache.icon(for: item.url))
-                .resizable()
-                .interpolation(.high)
-                .frame(width: iconSize, height: iconSize)
+            FileIconView(item: item, size: iconSize)
             if tab.renaming == item.url {
                 RenameField(item: item, tab: tab)
             } else {
@@ -235,7 +232,7 @@ struct IconCell: View {
 
     var body: some View {
         VStack(spacing: 4) {
-            ThumbnailView(url: item.url, size: 64, isFolder: item.isDirectory)
+            ThumbnailView(item: item, size: 64)
             if tab.renaming == item.url {
                 RenameField(item: item, tab: tab)
             } else {
@@ -259,13 +256,14 @@ struct IconCell: View {
 }
 
 struct ThumbnailView: View {
-    let url: URL
+    let item: FileItem
     let size: CGFloat
-    let isFolder: Bool
     @State private var image: NSImage?
+    private var url: URL { item.url }
+    private var isFolder: Bool { item.isDirectory && !item.isPackage }
 
     var body: some View {
-        Image(nsImage: image ?? IconCache.icon(for: url))
+        Image(nsImage: image ?? IconCache.quick(item))
             .resizable()
             .interpolation(.high)
             .aspectRatio(contentMode: .fit)
@@ -273,7 +271,8 @@ struct ThumbnailView: View {
             .shadow(color: image == nil ? .clear : .black.opacity(0.2), radius: 1, y: 1)
             .task(id: url) {
                 image = nil
-                if !isFolder { image = await Thumbnailer.thumbnail(for: url, size: size) }
+                if item.isPackage { image = await IconCache.exactAsync(url) }
+                else if !isFolder { image = await Thumbnailer.thumbnail(for: url, size: size) }
             }
     }
 }
@@ -348,8 +347,7 @@ struct ColumnRow: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(nsImage: IconCache.icon(for: item.url))
-                .resizable().frame(width: 16, height: 16)
+            FileIconView(item: item, size: 16)
             if tab.renaming == item.url {
                 RenameField(item: item, tab: tab)
             } else {

@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.applicationIconImage = AppIcon.make()
         KeyboardRouter.shared.install()
+        Perf.startStallWatch()
         NSApp.activate(ignoringOtherApps: true)
     }
 

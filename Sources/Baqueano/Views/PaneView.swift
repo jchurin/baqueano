@@ -167,7 +167,7 @@ struct BreadcrumbView: View {
             u = u.deletingLastPathComponent()
         }
         for url in chain {
-            let title = url.path == "/" ? (VolumeService.info(for: url)?.name ?? L("Disco")) : url.lastPathComponent
+            let title = url.path == "/" ? VolumeService.name(for: url) : url.lastPathComponent
             result.append((title: title, url: url))
         }
         return result

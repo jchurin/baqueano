@@ -17,7 +17,11 @@ final class BrowserTab: Identifiable {
     /// Lo que se ve: filtrado, ordenado y con las carpetas primero.
     private(set) var displayed: [FileItem] = []
 
-    var selection: Set<URL> = []
+    var selection: Set<URL> = [] {
+        didSet {
+            if Perf.enabled, selection != oldValue, let ms = Perf.since("clic") { Perf.log("selección: \(ms)ms desde el clic") }
+        }
+    }
     /// Ancla para selección con ⇧ en íconos y columnas.
     var anchor: URL?
     var sortOrder: [KeyPathComparator<FileItem>] = [SortField.name.comparator(ascending: true)] {
@@ -44,6 +48,8 @@ final class BrowserTab: Identifiable {
     private var searchToken: CancelToken?
     private var reloadTask: Task<Void, Never>?
     private var watcher: DirectoryWatcher?
+    private var pendingSizes: [URL: Int64] = [:]
+    private var sizeFlushScheduled = false
 
     init(location: URL?, viewMode: ViewMode = Prefs.defaultView) {
         self.location = location
@@ -55,7 +61,7 @@ final class BrowserTab: Identifiable {
 
     var title: String {
         guard let location else { return L("Esta Mac") }
-        if location.path == "/" { return VolumeService.info(for: location)?.name ?? L("Disco") }
+        if location.path == "/" { return VolumeService.name(for: location) }
         return location.lastPathComponent
     }
 
@@ -129,6 +135,7 @@ final class BrowserTab: Identifiable {
     }
 
     private func setLocation(_ url: URL?, select: URL?) {
+        Perf.mark("navegar")
         location = url
         selection = select.map { [$0] } ?? []
         anchor = select
@@ -155,10 +162,12 @@ final class BrowserTab: Identifiable {
         }
         isLoading = items.isEmpty
         let hidden = Prefs.showHidden
+        let t0 = Perf.now()
         loadTask = Task { [weak self] in
             let result = await Task.detached(priority: .userInitiated) { () -> Result<[FileItem], Error> in
                 Result { try FileOps.list(dir, showHidden: hidden) }
             }.value
+            let listMs = Int((Perf.now() - t0) * 1000)
             guard let self, !Task.isCancelled, self.location?.path == dir.path else { return }
             self.isLoading = false
             switch result {
@@ -181,6 +190,11 @@ final class BrowserTab: Identifiable {
             }
             if let r = self.renaming, !urls.contains(r) { self.renaming = nil }
             self.refreshDisplay()
+            if Perf.enabled {
+                let n = self.items.count
+                Perf.log("carga de \(dir.lastPathComponent): \(n) elementos, lectura de disco \(listMs)ms, \(Perf.since("navegar") ?? -1)ms desde navegar")
+                DispatchQueue.main.async { Perf.log("  pintada: \(Perf.since("navegar") ?? -1)ms desde navegar") }
+            }
             self.startWatching(dir)
             self.computeFolderSizes(dir)
         }
@@ -218,15 +232,42 @@ final class BrowserTab: Identifiable {
                 if token.isCancelled { return }
                 let s = await Task.detached(priority: .utility) { FolderSizeService.shared.compute(f, cancel: token) }.value
                 guard let self, !token.isCancelled, self.location?.path == dir.path, let s else { continue }
-                if let idx = self.items.firstIndex(where: { $0.url == f }) {
-                    self.items[idx].size = s
+                self.pendingSizes[f] = s
+                self.scheduleSizeFlush()
+            }
+        }
+    }
+
+    /// Los tamaños de carpeta llegan de a uno: se aplican juntos cada 0,4 s, y solo se
+    /// reordena la lista si está ordenada por tamaño (si no, se actualiza en el lugar).
+    private func scheduleSizeFlush() {
+        guard !sizeFlushScheduled else { return }
+        sizeFlushScheduled = true
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 400_000_000)
+            guard let self else { return }
+            self.sizeFlushScheduled = false
+            let sizes = self.pendingSizes
+            self.pendingSizes = [:]
+            guard !sizes.isEmpty else { return }
+            Perf.measure("aplicar \(sizes.count) tamaños") {
+                for i in self.items.indices { if let s = sizes[self.items[i].url] { self.items[i].size = s } }
+                if self.sortField == .size {
                     self.refreshDisplay()
+                } else {
+                    var shown = self.displayed
+                    for i in shown.indices { if let s = sizes[shown[i].url] { shown[i].size = s } }
+                    self.displayed = shown
                 }
             }
         }
     }
 
     func refreshDisplay() {
+        Perf.measure("ordenar y filtrar \(items.count)") { rebuildDisplay() }
+    }
+
+    private func rebuildDisplay() {
         var base = searchResults ?? items
         if searchResults == nil && !filterText.isEmpty {
             base = base.filter { $0.name.localizedCaseInsensitiveContains(filterText) }

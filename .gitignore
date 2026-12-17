@@ -3,3 +3,4 @@ build/
 build.log
 .swiftpm/
 .DS_Store
+.perf/

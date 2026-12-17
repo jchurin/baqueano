@@ -54,6 +54,16 @@ enum VolumeService {
         )
     }
 
+    private static var nameCache: [String: String] = [:]
+
+    /// Nombre del disco, con caché (se usa en cada redibujo de títulos y migas).
+    static func name(for url: URL) -> String {
+        if let n = nameCache[url.path] { return n }
+        let n = info(for: url)?.name ?? L("Disco")
+        nameCache[url.path] = n
+        return n
+    }
+
     /// Espacio libre del disco que contiene `url` (para la barra de estado).
     static func freeSpace(containing url: URL) -> Int64? {
         guard let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey]) else { return nil }

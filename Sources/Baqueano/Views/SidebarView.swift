@@ -135,7 +135,7 @@ struct TreeNode: View {
                 ProgressView().controlSize(.mini)
             }
         } label: {
-            SidebarRow(title: url.path == "/" ? (VolumeService.info(for: url)?.name ?? L("Disco")) : url.lastPathComponent,
+            SidebarRow(title: url.path == "/" ? VolumeService.name(for: url) : url.lastPathComponent,
                        icon: Image(nsImage: IconCache.icon(for: url)),
                        selected: tab.location?.path == url.path) {
                 tab.navigate(to: url)

@@ -12,6 +12,12 @@ final class KeyboardRouter {
 
     func install() {
         guard monitor == nil else { return }
+        if Perf.enabled {
+            NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+                Perf.mark("clic")
+                return event
+            }
+        }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             let handled: Bool = MainActor.assumeIsolated {
                 KeyboardRouter.shared.handle(event)
