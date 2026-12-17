@@ -24,6 +24,7 @@ final class WindowModel {
     var quickLook: QuickLookItem?
 
     init(start: URL? = Prefs.startLocation) {
+        Perf.log("nuevo WindowModel")
         let first = BrowserTab(location: start)
         tabs = [first]
         selectedTabID = first.id

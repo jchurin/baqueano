@@ -54,6 +54,7 @@ final class BrowserTab: Identifiable {
     init(location: URL?, viewMode: ViewMode = Prefs.defaultView) {
         self.location = location
         self.viewMode = viewMode
+        Perf.log("nueva BrowserTab \(id.uuidString.prefix(4)) en \(location?.lastPathComponent ?? "EstaMac")")
         load()
     }
 
@@ -149,7 +150,8 @@ final class BrowserTab: Identifiable {
 
     // MARK: Carga
 
-    func load(keepSelection: Bool = false, pendingSelection: URL? = nil) {
+    func load(keepSelection: Bool = false, pendingSelection: URL? = nil, file: String = #fileID, line: Int = #line) {
+        if Perf.enabled { Perf.log("load \(location?.lastPathComponent ?? "EstaMac") desde \(file):\(line) [pestaña \(id.uuidString.prefix(4))]") }
         loadTask?.cancel()
         sizeToken?.cancel()
         watcher = nil
@@ -211,6 +213,7 @@ final class BrowserTab: Identifiable {
     private func startWatching(_ dir: URL) {
         watcher = DirectoryWatcher(url: dir) { [weak self] in
             guard let self else { return }
+            Perf.log("cambio detectado en \(dir.lastPathComponent)")
             FolderSizeService.shared.invalidate(dir)
             self.reloadTask?.cancel()
             self.reloadTask = Task { [weak self] in
